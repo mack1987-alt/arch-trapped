@@ -28,32 +28,44 @@ class Game:
 
         self.reset_game()
 
-
     def reset_game(self):
+        """Reset player stats, camera, and cached stages for a fresh run."""
         self.player = Player(400, 400)
         self.camera = pygame.Vector2(0, 0)
+
+        # Clear cached level states so enemies, loot, and steps respawn cleanly
         self.levels_cache: dict[str, dict] = {}
         self.load_level("meadow", (400, 400))
 
+
     def load_level(self, level_id: str, spawn_pos: tuple[int, int]):
+        """Load or retrieve a cached stage and place the player at spawn_pos."""
+        # Lazy-build levels on first visit so backtracking preserves cleared progress
         if level_id not in self.levels_cache:
             self.levels_cache[level_id] = build_level(level_id)
+
         self.current_level = self.levels_cache[level_id]
         self.player.pos = pygame.Vector2(spawn_pos)
         self.player.rect.topleft = spawn_pos
         self.status_msg = f"Entered {self.current_level['name']}"
 
     def get_terminal_prompt(self) -> str:
+        """Return the shell prompt string matching the current stage context."""
         if self.current_level["id"] == "cavern":
             return "[root@archiso /]#"
         return "root@archiso ~ #"
 
     def update_camera(self):
+        """Center the viewport on the player while clamping to world boundaries."""
         world_w, world_h = self.current_level["world_size"]
         target_x = self.player.rect.centerx - WIDTH // 2
         target_y = self.player.rect.centery - HEIGHT // 2
+
+        # Prevent the camera from scrolling past the edges of the stage map
         self.camera.x = max(0, min(world_w - WIDTH, target_x))
         self.camera.y = max(0, min(world_h - HEIGHT, target_y))
+
+
     def handle_events(self):
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
