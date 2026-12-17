@@ -1,9 +1,11 @@
 import sys
 import random
 import pygame
-from settings import WIDTH, HEIGHT, TILE_SIZE, FPS, PLAYER_COLOR, ENEMY_COLOR, PORTAL_COLOR, TEXT_COLOR, ACCENT_COLOR, OVERLAY_BG
+from settings import WIDTH, HEIGHT, TILE_SIZE, FPS, PORTAL_COLOR, ACCENT_COLOR
 from entities import Player, Item, WorldLoot
 from levels import build_level
+from ui import UI
+
 
 class Game:
     def __init__(self):
@@ -11,9 +13,7 @@ class Game:
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
         pygame.display.set_caption("Arch: Trapped in TTY1")
         self.clock = pygame.time.Clock()
-        self.font = pygame.font.SysFont("monospace", 17)
-        self.title_font = pygame.font.SysFont("monospace", 40, bold=True)
-        self.sub_font = pygame.font.SysFont("monospace", 22, bold=True)
+        self.ui = UI(self.screen)
 
         self.state = "MENU"
         self.status_msg = "Find the glowing yellow artifact, then run it at a green Terminal!"
@@ -37,18 +37,23 @@ class Game:
         self.player.rect.topleft = spawn_pos
         self.status_msg = f"Entered {self.current_level['name']}"
 
+    def get_terminal_prompt(self) -> str:
+        if self.current_level["id"] == "cavern":
+            return "[root@archiso /]#"
+        return "root@archiso ~ #"
+
     def update_camera(self):
         world_w, world_h = self.current_level["world_size"]
         target_x = self.player.rect.centerx - WIDTH // 2
         target_y = self.player.rect.centery - HEIGHT // 2
         self.camera.x = max(0, min(world_w - WIDTH, target_x))
         self.camera.y = max(0, min(world_h - HEIGHT, target_y))
-
     def handle_events(self):
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 pygame.quit()
                 sys.exit()
+
             if event.type != pygame.KEYDOWN:
                 continue
 
@@ -118,7 +123,7 @@ class Game:
             self.term_input = self.term_input[:-1]
         elif event.key == pygame.K_RETURN and step:
             typed = self.term_input.strip()
-            self.term_history.append(f"root@archiso ~ # {typed}")
+            self.term_history.append(f"{self.get_terminal_prompt()} {typed}")
             if typed == step.command:
                 self.term_history.append(f"[OK] Executed {step.desc}")
                 self.player.completed_steps.append(step)
@@ -141,7 +146,6 @@ class Game:
                 self.term_input = ""
         elif event.unicode and event.unicode.isprintable():
             self.term_input += event.unicode
-
     def apply_artifact_perk(self, item: Item) -> str:
         xp_msg = self.player.gain_xp(50)
         perk_msg = ""
@@ -175,7 +179,12 @@ class Game:
                     self.current_level["enemies"].remove(enemy)
                     if random.random() < 0.45:
                         self.current_level["drops"].append(
-                            WorldLoot(enemy.rect.x, enemy.rect.y, Item("sudo Patch", "heal", 35, "Restores 35 HP."), (166, 227, 161))
+                            WorldLoot(
+                                enemy.rect.x,
+                                enemy.rect.y,
+                                Item("sudo Patch", "heal", 35, "Restores 35 HP."),
+                                (166, 227, 161),
+                            )
                         )
                     self.status_msg = f"Defeated {enemy.name}! {xp_msg}"
                 else:
@@ -234,7 +243,6 @@ class Game:
         if self.state != "PLAYING":
             return
 
-        self.anim_time += dt
         if self.teleport_timer > 0:
             self.teleport_timer = max(0.0, self.teleport_timer - dt)
 
@@ -257,7 +265,6 @@ class Game:
                     return
 
         self.update_camera()
-
     def draw_world(self):
         lvl = self.current_level
         self.screen.fill(lvl["bg_color"])
@@ -278,37 +285,44 @@ class Game:
             if (y // TILE_SIZE) % 3 == 0:
                 bit_x = int((self.anim_time * 120 + y * 2) % WIDTH)
                 bit_char = "1" if ((y // TILE_SIZE) + int(self.anim_time * 2)) % 2 == 0 else "0"
-                bit_surf = self.font.render(bit_char, True, lvl["wall_color"])
+                bit_surf = self.ui.font.render(bit_char, True, lvl["wall_color"])
                 bit_surf.set_alpha(110)
                 self.screen.blit(bit_surf, (bit_x, sy - 10))
 
         for pond in lvl["ponds"]:
-            pygame.draw.rect(self.screen, lvl["water_color"], pond.move(-self.camera.x, -self.camera.y), border_radius=16)
+            pygame.draw.rect(
+                self.screen, lvl["water_color"], pond.move(-self.camera.x, -self.camera.y), border_radius=16
+            )
+
         for wall in lvl["walls"]:
-            pygame.draw.rect(self.screen, lvl["wall_color"], wall.move(-self.camera.x, -self.camera.y), border_radius=6)
+            pygame.draw.rect(
+                self.screen, lvl["wall_color"], wall.move(-self.camera.x, -self.camera.y), border_radius=6
+            )
 
         for term in lvl["terminals"]:
             t_rect = term.rect.move(-self.camera.x, -self.camera.y)
             pygame.draw.rect(self.screen, (166, 227, 161), t_rect, border_radius=8)
             pygame.draw.rect(self.screen, (17, 17, 27), t_rect.inflate(-10, -10), border_radius=4)
-            lbl = self.font.render("[E] Terminal", True, (166, 227, 161))
+            lbl = self.ui.font.render("[E] Terminal", True, (166, 227, 161))
             self.screen.blit(lbl, (t_rect.centerx - lbl.get_width() // 2, t_rect.y - 22))
 
         for portal in lvl["portals"]:
             p_rect = portal.rect.move(-self.camera.x, -self.camera.y)
             pygame.draw.rect(self.screen, PORTAL_COLOR, p_rect, border_radius=28)
-            lbl = self.font.render(portal.label, True, PORTAL_COLOR)
+            lbl = self.ui.font.render(portal.label, True, PORTAL_COLOR)
             self.screen.blit(lbl, (p_rect.centerx - lbl.get_width() // 2, p_rect.y - 24))
 
         if not self.player.held_step and lvl["step_queue"]:
             nxt = lvl["step_queue"][0]
             draw_rect = nxt.rect.move(-self.camera.x, -self.camera.y)
             pygame.draw.rect(self.screen, (249, 226, 175), draw_rect, border_radius=6)
-            tag = self.font.render(nxt.item.name, True, (249, 226, 175))
+            tag = self.ui.font.render(nxt.item.name, True, (249, 226, 175))
             self.screen.blit(tag, (draw_rect.centerx - tag.get_width() // 2, draw_rect.y - 22))
 
         for drop in lvl["drops"]:
-            pygame.draw.rect(self.screen, drop.color, drop.rect.move(-self.camera.x, -self.camera.y), border_radius=6)
+            pygame.draw.rect(
+                self.screen, drop.color, drop.rect.move(-self.camera.x, -self.camera.y), border_radius=6
+            )
 
         for enemy in lvl["enemies"]:
             enemy.draw(self.screen, self.camera)
@@ -317,160 +331,50 @@ class Game:
 
         if self.teleport_timer > 0:
             progress = 1.0 - (self.teleport_timer / 0.65)
-            p_center = (int(self.player.rect.centerx - self.camera.x), int(self.player.rect.centery - self.camera.y))
+            p_center = (
+                int(self.player.rect.centerx - self.camera.x),
+                int(self.player.rect.centery - self.camera.y),
+            )
             radius = int(16 + progress * 90)
             pygame.draw.circle(self.screen, ACCENT_COLOR, p_center, radius, width=3)
 
-        pygame.draw.rect(self.screen, (17, 17, 27), (0, 0, WIDTH, 42))
-        if self.player.held_step:
-            obj = f"Carry '{self.player.held_step.name}' -> Terminal"
-        elif lvl["step_queue"]:
-            obj = f"Find: {lvl['step_queue'][0].item.name}"
-        else:
-            obj = "Stage Ready -> Enter Portal"
-        hud = f"Lv.{self.player.level} | HP:{self.player.hp}/{self.player.max_hp} ATK:{self.player.total_atk} DEF:{self.player.defense} | {obj}"
-        self.screen.blit(self.font.render(hud, True, TEXT_COLOR), (10, 11))
-
-        pygame.draw.rect(self.screen, (17, 17, 27), (0, HEIGHT - 34, WIDTH, 34))
-        self.screen.blit(self.font.render(self.status_msg, True, ACCENT_COLOR), (12, HEIGHT - 26))
-
-    def draw_terminal(self):
-        self.screen.fill((10, 12, 16))
-        pygame.draw.rect(self.screen, (23, 147, 209), (24, 24, WIDTH - 48, HEIGHT - 48), width=2, border_radius=8)
-        header = self.sub_font.render("ARCH LINUX INSTALLATION TTY1", True, (23, 147, 209))
-        self.screen.blit(header, (48, 44))
-
-        for idx, line in enumerate(self.term_history[-12:]):
-            color = (166, 227, 161) if line.startswith("[OK]") else TEXT_COLOR
-            self.screen.blit(self.font.render(line, True, color), (48, 95 + idx * 30))
-
-        cursor = "_" if int(self.anim_time * 3) % 2 == 0 else " "
-        prompt_line = f"root@archiso ~ # {self.term_input}{cursor}"
-        self.screen.blit(self.sub_font.render(prompt_line, True, ACCENT_COLOR), (48, HEIGHT - 110))
-
-        hint = "[ENTER] Run Command  |  [TAB] Auto-complete  |  [ESC] Exit Terminal"
-        self.screen.blit(self.font.render(hint, True, (147, 153, 178)), (48, HEIGHT - 62))
-
-    def draw_overlay_box(self, title: str, w: int = 560, h: int = 420) -> pygame.Rect:
-        dim = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        dim.fill(OVERLAY_BG)
-        self.screen.blit(dim, (0, 0))
-        box = pygame.Rect((WIDTH - w) // 2, (HEIGHT - h) // 2, w, h)
-        pygame.draw.rect(self.screen, (30, 30, 46), box, border_radius=12)
-        pygame.draw.rect(self.screen, PLAYER_COLOR, box, width=2, border_radius=12)
-        self.screen.blit(self.sub_font.render(title, True, ACCENT_COLOR), (box.x + 24, box.y + 20))
-        return box
-
-    def draw_menu(self):
-        self.screen.fill((12, 16, 22))
-        title = self.title_font.render("ARCH: TRAPPED IN TTY1", True, (23, 147, 209))
-        prompt = self.sub_font.render("Press [ENTER] to Boot Live ISO", True, TEXT_COLOR)
-        controls = self.font.render("[WASD] Move | [SPACE] Attack | [E] Loot/Terminal | [1/2] Abilities | [I] Bag | [M] Map", True, (147, 153, 178))
-        self.screen.blit(title, ((WIDTH - title.get_width()) // 2, HEIGHT // 3))
-        self.screen.blit(prompt, ((WIDTH - prompt.get_width()) // 2, HEIGHT // 2))
-        self.screen.blit(controls, ((WIDTH - controls.get_width()) // 2, HEIGHT // 2 + 55))
-
-    def draw_pause(self):
-        self.draw_world()
-        box = self.draw_overlay_box("SYSTEM SUSPENDED (PAUSED)", 440, 240)
-        for idx, line in enumerate(["Press [ESC] or [P] to Resume", "Press [Q] to Quit to Main Menu"]):
-            self.screen.blit(self.font.render(line, True, TEXT_COLOR), (box.x + 28, box.y + 85 + idx * 38))
-
-    def draw_game_over(self):
-        self.draw_world()
-        box = self.draw_overlay_box("KERNEL PANIC — DEFEATED", 460, 240)
-        for idx, line in enumerate(["Press [R] to Reboot from Live ISO", "Press [Q] to Quit to Main Menu"]):
-            self.screen.blit(self.font.render(line, True, TEXT_COLOR), (box.x + 28, box.y + 85 + idx * 38))
-
-    def draw_victory(self):
-        self.draw_world()
-        box = self.draw_overlay_box("ARCH LINUX INSTALLED!", 520, 260)
-        lines = [
-            "You escaped TTY1 and booted into Openbox!",
-            "Press [R] to Reinstall from Scratch",
-            "Press [Q] to Quit to Main Menu",
-        ]
-        for idx, line in enumerate(lines):
-            self.screen.blit(self.font.render(line, True, TEXT_COLOR), (box.x + 28, box.y + 80 + idx * 38))
-
-    def draw_inventory(self):
-        self.draw_world()
-        box = self.draw_overlay_box(f"BAG & INSTALL LOG ({len(self.player.completed_steps)}/19 Steps)", 640, 460)
-        for idx, item in enumerate(self.player.inventory):
-            prefix = "> " if idx == self.player.selected_idx else "  "
-            eq = " (EQUIPPED)" if item == self.player.equipped_weapon else ""
-            color = ACCENT_COLOR if idx == self.player.selected_idx else TEXT_COLOR
-            self.screen.blit(self.font.render(f"{prefix}{item.name}{eq}", True, color), (box.x + 24, box.y + 70 + idx * 28))
-
-        if self.player.inventory:
-            sel = self.player.inventory[self.player.selected_idx]
-            self.screen.blit(self.font.render(sel.desc, True, (166, 227, 161)), (box.x + 24, box.bottom - 115))
-
-        if self.player.completed_steps:
-            last = self.player.completed_steps[-1]
-            self.screen.blit(self.font.render(f"Last Step: {last.name} -> {last.desc}", True, (249, 226, 175)), (box.x + 24, box.bottom - 80))
-
-        self.screen.blit(self.font.render("[Up/Down] Select | [U/Enter] Use/Equip | [I/ESC] Close", True, (147, 153, 178)), (box.x + 24, box.bottom - 38))
-
-    def draw_map(self):
-        self.draw_world()
-        lvl = self.current_level
-        box = self.draw_overlay_box(f"MAP: {lvl['name']}", 520, 510)
-        map_size = 380
-        map_rect = pygame.Rect(box.centerx - map_size // 2, box.y + 65, map_size, map_size)
-        pygame.draw.rect(self.screen, lvl["bg_color"], map_rect)
-        pygame.draw.rect(self.screen, (147, 153, 178), map_rect, width=2)
-        scale = map_size / lvl["world_size"][0]
-
-        for pond in lvl["ponds"]:
-            pygame.draw.rect(self.screen, lvl["water_color"], pygame.Rect(map_rect.x + pond.x * scale, map_rect.y + pond.y * scale, pond.w * scale, pond.h * scale))
-        for wall in lvl["walls"]:
-            pygame.draw.rect(self.screen, lvl["wall_color"], pygame.Rect(map_rect.x + wall.x * scale, map_rect.y + wall.y * scale, wall.w * scale, wall.h * scale))
-        for term in lvl["terminals"]:
-            pygame.draw.rect(self.screen, (166, 227, 161), pygame.Rect(map_rect.x + term.rect.x * scale, map_rect.y + term.rect.y * scale, 8, 8))
-        for portal in lvl["portals"]:
-            pygame.draw.circle(self.screen, PORTAL_COLOR, (int(map_rect.x + portal.rect.centerx * scale), int(map_rect.y + portal.rect.centery * scale)), 6)
-
-        if not self.player.held_step and lvl["step_queue"]:
-            nxt = lvl["step_queue"][0]
-            pygame.draw.circle(self.screen, (249, 226, 175), (int(map_rect.x + nxt.rect.centerx * scale), int(map_rect.y + nxt.rect.centery * scale)), 6)
-
-        if self.player.radar_timer > 0:
-            for enemy in lvl["enemies"]:
-                pygame.draw.circle(self.screen, ENEMY_COLOR, (int(map_rect.x + enemy.rect.centerx * scale), int(map_rect.y + enemy.rect.centery * scale)), 3)
-
-        px = int(map_rect.x + self.player.rect.centerx * scale)
-        py = int(map_rect.y + self.player.rect.centery * scale)
-        pygame.draw.circle(self.screen, PLAYER_COLOR, (px, py), 5)
-
-        legend = "Blue: You | Yellow: Artifact | Green: Terminal | Purple: Portal"
-        self.screen.blit(self.font.render(legend, True, TEXT_COLOR), (box.x + 24, box.bottom - 36))
+        self.ui.draw_hud(self.player, lvl, self.status_msg)
 
     def run(self):
         while True:
             dt = self.clock.tick(FPS) / 1000.0
-            self.anim_time += dt
+            if self.state != "PAUSE":
+                self.anim_time += dt
+
             self.handle_events()
             self.update(dt)
 
             if self.state == "MENU":
-                self.draw_menu()
+                self.ui.draw_menu()
             elif self.state == "PLAYING":
                 self.draw_world()
             elif self.state == "TERMINAL":
-                self.draw_terminal()
+                self.ui.draw_terminal(
+                    self.term_history, self.term_input, self.anim_time, self.get_terminal_prompt()
+                )
             elif self.state == "PAUSE":
-                self.draw_pause()
+                self.draw_world()
+                self.ui.draw_pause()
             elif self.state == "GAME_OVER":
-                self.draw_game_over()
+                self.draw_world()
+                self.ui.draw_game_over()
             elif self.state == "VICTORY":
-                self.draw_victory()
+                self.draw_world()
+                self.ui.draw_victory()
             elif self.state == "INVENTORY":
-                self.draw_inventory()
+                self.draw_world()
+                self.ui.draw_inventory(self.player)
             elif self.state == "MAP":
-                self.draw_map()
+                self.draw_world()
+                self.ui.draw_map(self.player, self.current_level)
 
             pygame.display.flip()
+
 
 if __name__ == "__main__":
     Game().run()

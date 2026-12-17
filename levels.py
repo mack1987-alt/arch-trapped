@@ -2,6 +2,17 @@ import random
 import pygame
 from entities import Item, WorldLoot, Enemy, Portal, TerminalNode
 
+
+def _find_clear_spawn(world_size: tuple[int, int], blocked: list[pygame.Rect], size: int = 36) -> tuple[int, int]:
+    for _ in range(100):
+        ex = random.randint(400, world_size[0] - 200)
+        ey = random.randint(400, world_size[1] - 200)
+        candidate = pygame.Rect(ex, ey, size, size).inflate(16, 16)
+        if candidate.collidelist(blocked) == -1:
+            return ex, ey
+    return 400, 400
+
+
 def build_level(level_id: str) -> dict:
     if level_id == "meadow":
         world_size = (3000, 3000)
@@ -10,7 +21,6 @@ def build_level(level_id: str) -> dict:
         wall_color = (23, 147, 209)
         water_color = (180, 50, 70)
         name = "Stage 1: root@archiso (/dev/tty1)"
-
         walls = [
             pygame.Rect(700, 700, 240, 64),
             pygame.Rect(1400, 900, 64, 320),
@@ -38,7 +48,6 @@ def build_level(level_id: str) -> dict:
         wall_color = (116, 199, 236)
         water_color = (203, 166, 247)
         name = "Stage 2: Base Bootstrap (/mnt)"
-
         walls = [
             pygame.Rect(600, 500, 400, 64),
             pygame.Rect(600, 500, 64, 400),
@@ -66,7 +75,6 @@ def build_level(level_id: str) -> dict:
         wall_color = (180, 190, 254)
         water_color = (235, 111, 146)
         name = "Stage 3: arch-chroot & Bootloader"
-
         walls = [
             pygame.Rect(800, 400, 64, 700),
             pygame.Rect(1500, 900, 64, 800),
@@ -86,10 +94,10 @@ def build_level(level_id: str) -> dict:
         ]
         enemy_specs = [("Kernel Panic", 130, 25, 185, 100)] * 12
 
+    blocked_rects = walls + ponds + [t.rect for t in terminals]
     enemies: list[Enemy] = []
     for ename, ehp, edmg, espd, exp in enemy_specs:
-        ex = random.randint(400, world_size[0] - 200)
-        ey = random.randint(400, world_size[1] - 200)
+        ex, ey = _find_clear_spawn(world_size, blocked_rects)
         enemies.append(Enemy(ex, ey, ename, ehp, edmg, espd, exp))
 
     # (step_num, title, command_to_type, ability_id, x, y)
