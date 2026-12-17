@@ -9,19 +9,25 @@ from ui import UI
 
 class Game:
     def __init__(self):
+        # Core engine and display initialization
         pygame.init()
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
         pygame.display.set_caption("Arch: Trapped in TTY1")
         self.clock = pygame.time.Clock()
         self.ui = UI(self.screen)
 
+        # Global game state and animation timers
         self.state = "MENU"
         self.status_msg = "Find the glowing yellow artifact, then run it at a green Terminal!"
         self.anim_time = 0.0
         self.teleport_timer = 0.0
+
+        # Interactive TTY1 terminal command buffer and log
         self.term_input = ""
         self.term_history: list[str] = []
+
         self.reset_game()
+
 
     def reset_game(self):
         self.player = Player(400, 400)
