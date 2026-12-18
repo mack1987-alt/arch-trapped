@@ -25,6 +25,8 @@ class Game:
         self.status_msg = "Find the glowing yellow artifact, then run it at a green Terminal!"
         self.anim_time = 0.0
         self.teleport_timer = 0.0
+        self.feedback_flash = 0.0
+        self.flash_surface = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
 
         # Interactive TTY1 terminal command buffer and log
         self.term_input = ""
@@ -38,6 +40,7 @@ class Game:
         self.camera = pygame.Vector2(0, 0)
         self.floating_texts: list[dict] = []
         self.hazard_tick = 0.0
+        self.feedback_flash = 0.0
 
         # Clear cached level states so enemies, loot, and steps respawn cleanly
         self.levels_cache: dict[str, dict] = {}
@@ -181,6 +184,7 @@ class Game:
                 self.player.completed_steps.append(step)
                 self.player.held_step = None
                 self.term_input = ""
+                self.feedback_flash = 0.25
                 xp_msg = self.player.gain_xp(75)
                 self.status_msg = f"Executed {step.name}! {xp_msg}"
 
@@ -303,7 +307,8 @@ class Game:
 
     def perform_attack(self):
         """Swing equipped weapon, apply knockback, and spawn floating damage numbers."""
-        self.player.start_attack()
+        if not self.player.start_attack():
+            return
         self.sfx.play("slash")
         hits = 0
         for enemy in self.current_level["enemies"][:]:
@@ -332,6 +337,8 @@ class Game:
 
         if self.teleport_timer > 0:
             self.teleport_timer = max(0.0, self.teleport_timer - dt)
+        if self.feedback_flash > 0:
+            self.feedback_flash = max(0.0, self.feedback_flash - dt)
 
         # Update and remove expired floating texts
         for ft in self.floating_texts[:]:
@@ -429,6 +436,7 @@ class Game:
                 self.sfx.play("pickup")
                 lvl["step_queue"].pop(0)
                 self.player.held_step = active_node.item
+                self.feedback_flash = 0.25
                 self.status_msg = self.apply_artifact_perk(active_node.item) + " -> Take to Terminal!"
                 return
 
@@ -536,6 +544,11 @@ class Game:
             )
             radius = int(16 + progress * 90)
             pygame.draw.circle(self.screen, ACCENT_COLOR, p_center, radius, width=3)
+
+        if self.feedback_flash > 0:
+            alpha = int(75 * self.feedback_flash / 0.25)
+            self.flash_surface.fill((249, 226, 175, alpha))
+            self.screen.blit(self.flash_surface, (0, 0))
 
         self.ui.draw_hud(self.player, lvl, self.status_msg)
 
