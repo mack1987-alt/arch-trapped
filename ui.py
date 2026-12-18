@@ -1,5 +1,6 @@
 
 import pygame
+from entities import Player
 from settings import WIDTH, HEIGHT, PLAYER_COLOR, ENEMY_COLOR, PORTAL_COLOR, TEXT_COLOR, ACCENT_COLOR, OVERLAY_BG
 
 
