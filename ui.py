@@ -10,23 +10,77 @@ class UI:
         self.title_font = pygame.font.SysFont("monospace", 40, bold=True)
         self.sub_font = pygame.font.SysFont("monospace", 22, bold=True)
 
-    def draw_hud(self, player, lvl: dict, status_msg: str):
-        pygame.draw.rect(self.screen, (17, 17, 27), (0, 0, WIDTH, 42))
-        if player.held_step:
-            obj = f"Carry '{player.held_step.name}' -> Terminal"
-        elif lvl["step_queue"]:
-            obj = f"Find: {lvl['step_queue'][0].item.name}"
-        else:
-            obj = "Stage Ready -> Enter Portal"
+    def draw_hud(self, player: Player, current_level: dict, status_msg: str):
+        """Draw top status bars (HP, Kernel Shield, XP, Abilities) and bottom controls."""
+        hud_h = 84 if player.max_shield > 0 else 68
+        pygame.draw.rect(self.screen, (17, 17, 27), (0, 0, WIDTH, hud_h))
+        pygame.draw.line(self.screen, (49, 50, 68), (0, hud_h), (WIDTH, hud_h), 2)
 
-        hud = (
-            f"Lv.{player.level} | HP:{player.hp}/{player.max_hp} "
-            f"ATK:{player.total_atk} DEF:{player.defense} | {obj}"
+        # Row 1 Left: HP Bar (x: 16..206)
+        hp_ratio = max(0.0, player.hp / player.max_hp)
+        pygame.draw.rect(self.screen, (49, 50, 68), (16, 12, 190, 18), border_radius=4)
+        pygame.draw.rect(self.screen, (243, 139, 168), (16, 12, int(190 * hp_ratio), 18), border_radius=4)
+        hp_txt = self.font.render(f"HP {player.hp}/{player.max_hp}", True, TEXT_COLOR)
+        self.screen.blit(hp_txt, (22, 12))
+
+        # Row 2 Left: Kernel Shield Bar (appears once Step 3.6 mkinitcpio -P is collected)
+        if player.max_shield > 0:
+            shd_ratio = max(0.0, player.shield / player.max_shield)
+            pygame.draw.rect(self.screen, (49, 50, 68), (16, 35, 190, 14), border_radius=4)
+            pygame.draw.rect(self.screen, (137, 180, 250), (16, 35, int(190 * shd_ratio), 14), border_radius=4)
+            shd_txt = self.font.render(
+                f"SHD {int(player.shield)}/{int(player.max_shield)}",
+                True,
+                (17, 17, 27) if shd_ratio > 0.35 else TEXT_COLOR,
+            )
+            self.screen.blit(shd_txt, (22, 33))
+
+        # Row 1 Middle: XP & Level Bar (x: 220..390)
+        xp_ratio = min(1.0, player.xp / max(1, player.xp_to_next))
+        pygame.draw.rect(self.screen, (49, 50, 68), (220, 12, 170, 18), border_radius=4)
+        pygame.draw.rect(self.screen, ACCENT_COLOR, (220, 12, int(170 * xp_ratio), 18), border_radius=4)
+        lvl_txt = self.font.render(f"Lv.{player.level} ({player.xp}/{player.xp_to_next})", True, TEXT_COLOR)
+        self.screen.blit(lvl_txt, (226, 12))
+
+        # Row 2 Middle: Active Abilities & [3] sudo Cooldown Indicator
+        ab_parts = []
+        if "ping" in player.abilities:
+            ab_parts.append("[1]Ping:ON" if player.radar_timer > 0 else "[1]Ping")
+        if "chrono" in player.abilities:
+            ab_parts.append("[2]Slow:ON" if player.chrono_timer > 0 else "[2]Slow")
+        if "sudo_blast" in player.abilities:
+            if player.sudo_cd > 0:
+                ab_parts.append(f"[3]Sudo:{player.sudo_cd:.1f}s")
+            else:
+                ab_parts.append("[3]Sudo:RDY")
+
+        ab_str = " | ".join(ab_parts) if ab_parts else "Abilities: None"
+        ab_color = (243, 139, 168) if ("sudo_blast" in player.abilities and player.sudo_cd <= 0) else (166, 227, 161)
+        ab_txt = self.font.render(ab_str, True, ab_color)
+        self.screen.blit(ab_txt, (220, 36))
+
+        # Row 1 Right: Stage Name (x > 410, guaranteed clear of XP bar)
+        stage_txt = self.font.render(current_level["name"], True, ACCENT_COLOR)
+        self.screen.blit(stage_txt, (WIDTH - stage_txt.get_width() - 16, 12))
+
+        # Row 2 Right: Current Objective
+        step_info = (
+            f"Run: {player.held_step.name} -> [E] Terminal"
+            if player.held_step
+            else (
+                f"Find: {current_level['step_queue'][0].item.name}"
+                if current_level["step_queue"]
+                else "Stage Clear -> Enter Portal"
+            )
         )
-        self.screen.blit(self.font.render(hud, True, TEXT_COLOR), (10, 11))
+        obj_txt = self.font.render(step_info, True, (249, 226, 175))
+        self.screen.blit(obj_txt, (WIDTH - obj_txt.get_width() - 16, 36))
 
+        # Bottom Status Bar
         pygame.draw.rect(self.screen, (17, 17, 27), (0, HEIGHT - 34, WIDTH, 34))
-        self.screen.blit(self.font.render(status_msg, True, ACCENT_COLOR), (12, HEIGHT - 26))
+        status_surf = self.font.render(status_msg, True, ACCENT_COLOR)
+        self.screen.blit(status_surf, (16, HEIGHT - 27))
+
 
     def draw_terminal(self, term_history: list[str], term_input: str, anim_time: float, prompt_prefix: str):
         self.screen.fill((10, 12, 16))

@@ -2,9 +2,11 @@ import sys
 import random
 import pygame
 from settings import WIDTH, HEIGHT, TILE_SIZE, FPS, PORTAL_COLOR, ACCENT_COLOR
-from entities import Player, Item, WorldLoot
+from entities import Player, Item, WorldLoot, Enemy
 from levels import build_level
 from ui import UI
+from audio import SoundFX
+
 
 
 class Game:
@@ -15,6 +17,8 @@ class Game:
         pygame.display.set_caption("Arch: Trapped in TTY1")
         self.clock = pygame.time.Clock()
         self.ui = UI(self.screen)
+        self.ui = UI(self.screen)
+        self.sfx = SoundFX()
 
         # Global game state and animation timers
         self.state = "MENU"
@@ -172,6 +176,7 @@ class Game:
             self.term_history.append(f"{self.get_terminal_prompt()} {typed}")
 
             if typed == step.command:
+                self.sfx.play("term_ok")
                 self.term_history.append(f"[OK] Executed {step.desc}")
                 self.player.completed_steps.append(step)
                 self.player.held_step = None
@@ -190,6 +195,8 @@ class Game:
                     self.state = "PLAYING"
             else:
                 # Mistyping spawns a hostile Segfault bug right beside the player
+                self.sfx.play("segfault")
+
                 self.term_history.append(f"zsh: command not found: {typed} — SEGFAULT SPAWNED!")
                 self.term_input = ""
                 seg = Enemy(
@@ -297,6 +304,7 @@ class Game:
     def perform_attack(self):
         """Swing equipped weapon, apply knockback, and spawn floating damage numbers."""
         self.player.start_attack()
+        self.sfx.play("slash")
         hits = 0
         for enemy in self.current_level["enemies"][:]:
             if self.player.attack_rect.colliderect(enemy.rect):
@@ -309,6 +317,7 @@ class Game:
                 self.spawn_floating_text(enemy.rect.centerx, enemy.rect.y - 12, f"-{dmg}", (249, 226, 175))
 
                 if enemy.hp <= 0:
+                    self.sfx.play("kill")
                     xp_msg = self._handle_enemy_death(enemy)
                     self.status_msg = f"Defeated {enemy.name}! {xp_msg}"
                 else:
@@ -344,6 +353,7 @@ class Game:
 
         if in_pond:
             self.hazard_tick += dt
+            self.sfx.play("hurt")
             if self.hazard_tick >= 0.65:
                 self.hazard_tick = 0.0
                 self.player.hp = max(0, self.player.hp - 6)
@@ -358,6 +368,7 @@ class Game:
         for enemy in self.current_level["enemies"]:
             enemy.update(dt, self.player.pos, walls_only, world_size, slow)
             if self.player.rect.colliderect(enemy.rect) and self.player.invuln_timer <= 0:
+                self.sfx.play("hurt")
                 raw_dmg = max(2, enemy.damage - self.player.defense)
                 self.player.invuln_timer = 0.8
                 self.player.shield_regen_delay = 3.5
@@ -415,6 +426,7 @@ class Game:
         if not self.player.held_step and lvl["step_queue"]:
             active_node = lvl["step_queue"][0]
             if zone.colliderect(active_node.rect):
+                self.sfx.play("pickup")
                 lvl["step_queue"].pop(0)
                 self.player.held_step = active_node.item
                 self.status_msg = self.apply_artifact_perk(active_node.item) + " -> Take to Terminal!"
@@ -422,6 +434,7 @@ class Game:
 
         for drop in lvl["drops"][:]:
             if zone.colliderect(drop.rect):
+                self.sfx.play("pickup")
                 self.player.inventory.append(drop.item)
                 lvl["drops"].remove(drop)
                 self.status_msg = f"Picked up {drop.item.name}!"
@@ -429,32 +442,6 @@ class Game:
 
         self.status_msg = "Nothing nearby to interact with."
 
-    def update(self, dt: float):
-        if self.state != "PLAYING":
-            return
-
-        if self.teleport_timer > 0:
-            self.teleport_timer = max(0.0, self.teleport_timer - dt)
-
-        keys = pygame.key.get_pressed()
-        solid = self.current_level["walls"] + self.current_level["ponds"]
-        world_size = self.current_level["world_size"]
-        slow = 0.45 if self.player.chrono_timer > 0 else 1.0
-
-        self.player.update(dt, keys, solid, world_size)
-
-        for enemy in self.current_level["enemies"]:
-            enemy.update(dt, self.player.pos, solid, world_size, slow)
-            if self.player.rect.colliderect(enemy.rect) and self.player.invuln_timer <= 0:
-                dmg = max(2, enemy.damage - self.player.defense)
-                self.player.hp = max(0, self.player.hp - dmg)
-                self.player.invuln_timer = 0.8
-                self.status_msg = f"{enemy.name} hit you for {dmg} DMG (DEF blocked {self.player.defense})!"
-                if self.player.hp <= 0:
-                    self.state = "GAME_OVER"
-                    return
-
-        self.update_camera()
 
     def draw_world(self):
         """Render the stage grid, entities with ASCII glyphs, fading popups, and HUD."""
