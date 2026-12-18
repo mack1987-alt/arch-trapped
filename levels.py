@@ -122,11 +122,12 @@ def build_level(level_id: str) -> dict:
             ("3.3", "Zoneinfo Sundial", "hwclock --systohc", "", 1750, 650),
             ("3.4", "Locale Rune", "locale-gen", "", 2450, 850),
             ("3.5", "Hostname Seal", "systemctl enable NetworkManager", "", 2400, 1650),
-            ("3.6", "Initramfs Matrix", "mkinitcpio -P", "", 1300, 1600),
-            ("3.7", "Root Passphrase Cipher", "passwd", "", 650, 1500),
+            ("3.6", "Initramfs Matrix", "mkinitcpio -P", "shield", 1300, 1600),
+            ("3.7", "Root Passphrase Cipher", "passwd", "sudo_blast", 650, 1500),
             ("3.8", "Bootloader Sigil", "bootctl install", "", 1350, 2450),
             ("4.0", "Reboot Catalyst", "reboot", "", 2500, 2600),
         ],
+
     }
 
     step_queue: list[WorldLoot] = []
