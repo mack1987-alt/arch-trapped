@@ -241,14 +241,17 @@ class Player:
             return f"LEVEL UP! Now Lv.{self.level} (+20 Max HP, +4 ATK, +2 DEF)!"
         return f"+{amount} XP ({self.xp}/{self.xp_to_next})"
 
-    def start_attack(self):
-        if self.attack_timer <= 0:
-            self.attack_timer = self.attack_duration
-            offset = self.facing * 42
-            self.attack_rect.center = (
-                round(self.rect.centerx + offset.x),
-                round(self.rect.centery + offset.y),
-            )
+    def start_attack(self) -> bool:
+        if self.attack_timer > 0:
+            return False
+
+        self.attack_timer = self.attack_duration
+        offset = self.facing * 42
+        self.attack_rect.center = (
+            round(self.rect.centerx + offset.x),
+            round(self.rect.centery + offset.y),
+        )
+        return True
 
     def update(
         self,

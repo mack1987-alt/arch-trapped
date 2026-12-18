@@ -34,6 +34,10 @@ def build_level(level_id: str) -> dict:
         ]
         terminals = [
             TerminalNode(520, 420, "TTY1 Console #1"),
+            TerminalNode(1000, 800, "TTY1 Relay #1"),
+            TerminalNode(2150, 1100, "TTY1 Relay #2"),
+            TerminalNode(1100, 1750, "TTY1 Relay #3"),
+            TerminalNode(1000, 2050, "TTY1 Relay #4"),
             TerminalNode(2550, 1500, "TTY1 Console #2"),
         ]
         portals = [
@@ -60,6 +64,8 @@ def build_level(level_id: str) -> dict:
         ]
         terminals = [
             TerminalNode(420, 1500, "Bootstrap Terminal #1"),
+            TerminalNode(900, 1100, "Bootstrap Relay #1"),
+            TerminalNode(2000, 1750, "Bootstrap Relay #2"),
             TerminalNode(2550, 2650, "Bootstrap Terminal #2"),
         ]
         portals = [
@@ -87,6 +93,10 @@ def build_level(level_id: str) -> dict:
         ]
         terminals = [
             TerminalNode(420, 350, "Chroot Terminal #1"),
+            TerminalNode(1300, 750, "Chroot Relay #1"),
+            TerminalNode(2250, 1500, "Chroot Relay #2"),
+            TerminalNode(650, 1700, "Chroot Relay #3"),
+            TerminalNode(1450, 2500, "Chroot Relay #4"),
             TerminalNode(2350, 2550, "Chroot Terminal #2"),
         ]
         portals = [
